@@ -1,0 +1,1537 @@
+--[[ SHAGGY GOD EATER v2 (FNF) | The Strongest Battlegrounds | Mobil + PC
+     Her zaman süzülme, UÇ ve KAÇ ability olarak hotbar yanında, zoinks sesi gömülü ]]
+
+local HAIR_NORMAL = { 95776892188786, 122481110697786, 138432825587947, 128526445762266 }
+local HAIR_GOD = { 15088448446, 17613494782, 15712665138, 139866350425276, 127324572798203 }
+local FACE_IDS = { 80174580315277, 127815708467350 }
+local CLOTH_IDS = { 139365090401513, 111668529804807 }
+local FACE_ICON = "rbxthumb://type=Asset&id=97999342807525&w=150&h=150"
+local FACE_TEX = "rbxthumb://type=Asset&id=80174580315277&w=420&h=420"
+local RING_MESH = "rbxassetid://3270017"
+local NAMES = { "Zoinks Yumruğu", "Scooby Yağmuru", "Like İtişi", "God Eater Aparkatı" }
+local ULT_NAME = "ZOINKS!"
+local BLOCK_ID = 10470389827
+local FLOAT_H = 5
+
+-- her hamlede sırayla dener: { animasyon ID, başlangıç, hız }. İlk yüklenen oynar
+local SPAWN_ANIMS = { { 18717022527 }, { 17106858586, 0.05, 1 }, { 17292505729 } }
+local MOVES = {
+	[10468665991] = { fx = "punch", anims = { { 13376869471 }, { 13146710762, 0.2, 2.5 } } },
+	[10466974800] = { fx = "barrage", stop = 2.5, anims = { { 12534735382 }, { 13560306510, 0.2, 2.5 } } },
+	[10471336737] = { fx = "shove", stop = 1.8, anims = { { 13083332742, 0.2, 3 }, { 18717029694 } } },
+	[12510170988] = { fx = "upper", seq = "upper", stop = 1.8, anims = { { 17838006839, 0, 1.75 }, { 14900168720, 1.3, 1.5 } } },
+	[10469493270] = { fx = "m1", anims = { { 13294471966 }, { 17889458563 } } },
+	[10469630950] = { fx = "m1", anims = { { 13491635433 }, { 17889461810 } } },
+	[10469639222] = { fx = "m1", anims = { { 13296577783 }, { 17889471098 } } },
+	[10469643643] = { fx = "m1", anims = { { 13295919399 }, { 17889290569 } } },
+	[10503381238] = { fx = "upper", seq = "upper", anims = { { 14900168720, 1.3, 1.5 }, { 13377153603 } } },
+	[10470104242] = { fx = "slam", seq = "slam", anims = { { 18464356233, 0, 4.75 }, { 12684185971 } } },
+	[10479335397] = { fx = "dash", stop = 1.2, anims = { { 13294790250, 0, 1.5 }, { 13380255751 } } },
+	[15955393872] = { fx = "slam", seq = "slam", stop = 2.5, anims = { { 15943915877, 0.05, 1 }, { 18717027887 } } },
+	[12447707844] = { fx = "ult", seq = "ult", stop = 3, anims = { { 17292505729 }, { 17106858586, 0.05, 1 }, { 18717022527 } } },
+}
+local M1_IDS = { [10469493270] = true, [10469630950] = true, [10469639222] = true, [10469643643] = true,
+	[13532562418] = true, [13532600125] = true, [13532604085] = true, [13294471966] = true,
+	[13491635433] = true, [13296577783] = true, [13295919399] = true, [13370310513] = true }
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+local ContentProvider = game:GetService("ContentProvider")
+
+local lp = Players.LocalPlayer
+local cam = workspace.CurrentCamera
+local BASE_FOV = cam.FieldOfView
+local env = (getgenv and getgenv()) or _G
+if env.__RickPrimeCleanup then pcall(env.__RickPrimeCleanup) end
+if env.__ShaggyCleanup then pcall(env.__ShaggyCleanup) end
+
+local GOLD, WHITE = Color3.fromRGB(255, 215, 60), Color3.new(1, 1, 1)
+local GREEN, PURPLE = Color3.fromRGB(90, 255, 110), Color3.fromRGB(150, 70, 255)
+local TAU = math.pi * 2
+
+local folder = Instance.new("Folder")
+folder.Name = "ShaggyFX"
+folder.Parent = workspace
+
+local conns, charConns = {}, {}
+local char, hum, hrp, animator
+local ST = { alive = true, fly = false, god = true, dodge = false, ids = false, cine = false, firstRun = true,
+	landUntil = 0, armsUntil = 0, lastDodge = 0, hip = 0, baseHip = 0, t = 0,
+	nextZap = 0, nextRing = 0, nextBoom = 0, cleanUntil = 0 }
+
+---------------------------------------------------------------- yardımcılar
+local function rnd(a, b) return a + math.random() * (b - a) end
+
+local function notify(t)
+	pcall(function() StarterGui:SetCore("SendNotification", { Title = "Shaggy", Text = t, Duration = 5 }) end)
+end
+
+local function part(p)
+	local x = Instance.new("Part")
+	x.Anchored, x.CanCollide, x.CanQuery, x.CanTouch, x.CastShadow = true, false, false, false, false
+	x.Material = Enum.Material.Neon
+	for k, v in pairs(p) do x[k] = v end
+	x.Parent = folder
+	return x
+end
+
+local function tw(o, t, props, style)
+	TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function after(t, fn)
+	task.delay(t, function() if ST.alive and hrp then fn() end end)
+end
+
+local function isAction(p)
+	return p == Enum.AnimationPriority.Action or p == Enum.AnimationPriority.Action2
+		or p == Enum.AnimationPriority.Action3 or p == Enum.AnimationPriority.Action4
+end
+
+local function flatUnit(v)
+	local f = Vector3.new(v.X, 0, v.Z)
+	return f.Magnitude > 0.05 and f.Unit or Vector3.new(0, 0, -1)
+end
+
+local function groundAt(pos)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { folder, char }
+	rp.RespectCanCollide = true
+	local res = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -90, 0), rp)
+	if res then
+		local col = res.Instance:IsA("Terrain") and Color3.fromRGB(110, 100, 80) or res.Instance.Color
+		return res.Position.Y, col, res.Material
+	end
+	return pos.Y - 3, Color3.fromRGB(110, 100, 90), Enum.Material.Slate
+end
+
+local function flat(pos) return CFrame.new(pos) * CFrame.Angles(math.rad(90), 0, 0) end
+local function front(d) return hrp.Position + hrp.CFrame.LookVector * d end
+local function feet() return Vector3.new(hrp.Position.X, groundAt(hrp.Position) + 0.2, hrp.Position.Z) end
+
+local function handPos()
+	local h = char and (char:FindFirstChild("Right Arm") or char:FindFirstChild("RightHand"))
+	return h and h.Position or hrp.Position
+end
+
+local function snd(id, speed, vol)
+	local s = Instance.new("Sound")
+	s.SoundId, s.PlaybackSpeed, s.Volume = id, speed or 1, vol or 1.5
+	s.Parent = folder
+	s:Play()
+	Debris:AddItem(s, 7)
+end
+
+---------------------------------------------------------------- arayüz temeli
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "ShaggyGui", false, true
+local okHui, hui = pcall(function() return gethui() end)
+gui.Parent = (okHui and hui) or lp:WaitForChild("PlayerGui")
+
+local function corner(o, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius, c.Parent = UDim.new(0, r), o
+end
+
+local function stroke(o, color, t)
+	local s = Instance.new("UIStroke")
+	s.Color, s.Thickness, s.Parent = color, t, o
+end
+
+---------------------------------------------------------------- EFEKTLER
+local FX = {}
+
+function FX.ring(cf, color, from, to, dur)
+	local p = part{ Size = Vector3.one, CFrame = cf, Color = color, Transparency = 0.1 }
+	local m = Instance.new("SpecialMesh")
+	m.MeshType, m.MeshId = Enum.MeshType.FileMesh, RING_MESH
+	m.Scale = Vector3.new(from, from, from * 0.5)
+	m.Parent = p
+	tw(m, dur, { Scale = Vector3.new(to, to, to * 0.08) })
+	tw(p, dur, { Transparency = 1 })
+	Debris:AddItem(p, dur + 0.1)
+end
+
+function FX.sphere(pos, color, size, dur, mat)
+	local p = part{ Shape = Enum.PartType.Ball, Size = Vector3.one, CFrame = CFrame.new(pos), Color = color,
+		Transparency = 0.25, Material = mat or Enum.Material.Neon }
+	tw(p, dur, { Size = Vector3.one * size, Transparency = 1 })
+	Debris:AddItem(p, dur + 0.1)
+end
+
+function FX.pillar(pos, color, w, h, dur)
+	local p = part{ Shape = Enum.PartType.Cylinder, Color = color, Transparency = 0.3, Size = Vector3.new(h, 1, 1),
+		CFrame = CFrame.new(pos + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)) }
+	tw(p, 0.12, { Size = Vector3.new(h, w, w) })
+	task.delay(0.12, function() tw(p, dur, { Size = Vector3.new(h, 0.2, 0.2), Transparency = 1 }) end)
+	Debris:AddItem(p, dur + 0.2)
+end
+
+function FX.bolt(a, b, color, w)
+	local prev = a
+	for i = 1, 9 do
+		local nxt = a:Lerp(b, i / 9)
+		local j = math.min((b - a).Magnitude * 0.12, 2.2)
+		if i < 9 then nxt += Vector3.new(rnd(-j, j), rnd(-j, j), rnd(-j, j)) end
+		local d = (nxt - prev).Magnitude
+		if d > 0.05 then
+			local p = part{ Color = color, Size = Vector3.new(w, w, d), CFrame = CFrame.lookAt(prev, nxt) * CFrame.new(0, 0, -d / 2) }
+			tw(p, 0.28, { Transparency = 1, Size = Vector3.new(0.02, 0.02, d) })
+			Debris:AddItem(p, 0.32)
+		end
+		prev = nxt
+	end
+end
+
+function FX.rocks(center, n, radius, height)
+	local gy, col, mat = groundAt(center)
+	for _ = 1, n do
+		local a, r, s = rnd(0, TAU), rnd(radius * 0.35, radius), rnd(0.5, 1.7)
+		local start = Vector3.new(center.X + math.cos(a) * r, gy, center.Z + math.sin(a) * r)
+		local p = part{ Material = mat, Color = col, Size = Vector3.new(s, s * 0.75, s),
+			CFrame = CFrame.new(start) * CFrame.Angles(rnd(0, 3), rnd(0, 3), rnd(0, 3)) }
+		tw(p, rnd(0.8, 1.4), { CFrame = CFrame.new(start + Vector3.new(0, rnd(2, height), 0))
+			* CFrame.Angles(rnd(0, 3), rnd(0, 3), rnd(0, 3)) }, Enum.EasingStyle.Sine)
+		task.delay(rnd(1.5, 2.2), function()
+			if p.Parent then p.Anchored, p.CanCollide = false, true end
+		end)
+		Debris:AddItem(p, 3.5)
+	end
+end
+
+function FX.cracks(center, len)
+	local gy = groundAt(center)
+	for i = 1, 12 do
+		local a = i / 12 * TAU + rnd(-0.2, 0.2)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local prev = Vector3.new(center.X, gy + 0.05, center.Z)
+		for s = 1, 3 do
+			local nxt = prev + dir * (len / 3) + Vector3.new(rnd(-0.8, 0.8), 0, rnd(-0.8, 0.8))
+			local d = (nxt - prev).Magnitude
+			local p = part{ Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(20, 15, 12),
+				Size = Vector3.new(0.6 - s * 0.14, 0.06, d), CFrame = CFrame.lookAt(prev, nxt) * CFrame.new(0, 0, -d / 2) }
+			local glowP = part{ Color = GOLD, Transparency = 0.2, Size = Vector3.new(0.12, 0.08, d), CFrame = p.CFrame }
+			tw(glowP, 1.2, { Transparency = 1 })
+			Debris:AddItem(glowP, 1.3)
+			task.delay(2.6, function() tw(p, 0.6, { Transparency = 1 }) end)
+			Debris:AddItem(p, 3.3)
+			prev = nxt
+		end
+	end
+end
+
+function FX.text(pos, str, color, w, h, move, dur)
+	local p = part{ Transparency = 1, Size = Vector3.one * 0.2, CFrame = CFrame.new(pos) }
+	local bb = Instance.new("BillboardGui")
+	bb.Size, bb.LightInfluence, bb.Adornee, bb.Parent = UDim2.fromScale(w, h), 0, p, p
+	local l = Instance.new("TextLabel")
+	l.Size, l.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+	l.Text, l.TextScaled, l.Font, l.TextColor3 = str, true, Enum.Font.FredokaOne, color
+	l.TextStrokeColor3, l.TextStrokeTransparency = WHITE, 0.2
+	l.Parent = bb
+	tw(p, dur, { Position = pos + move })
+	task.delay(dur * 0.6, function() tw(l, dur * 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 }) end)
+	Debris:AddItem(p, dur + 0.1)
+end
+
+local ARROWS = { { "⬅", Color3.fromRGB(194, 75, 153) }, { "⬇", Color3.fromRGB(0, 255, 255) },
+	{ "⬆", Color3.fromRGB(18, 250, 5) }, { "➡", Color3.fromRGB(249, 57, 63) } }
+
+function FX.arrows(pos, n, reach)
+	for i = 1, n do
+		local ar = ARROWS[(i - 1) % 4 + 1]
+		local a = rnd(0, TAU)
+		FX.text(pos, ar[1], ar[2], 2.4, 2.4, Vector3.new(math.cos(a) * reach, rnd(1, reach), math.sin(a) * reach), rnd(0.5, 0.9))
+	end
+end
+
+function FX.afterimage(color, rise, dur)
+	if not char then return end
+	for _, d in ipairs(char:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= hrp and d.Transparency < 0.9 then
+			local was = d.Archivable
+			d.Archivable = true
+			local ok, c = pcall(function() return d:Clone() end)
+			d.Archivable = was
+			if ok and c then
+				for _, x in ipairs(c:GetChildren()) do
+					if x:IsA("SpecialMesh") then x.TextureId = "" else x:Destroy() end
+				end
+				c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch, c.CastShadow = true, false, false, false, false
+				c.Material, c.Color, c.Transparency = Enum.Material.Neon, color, 0.65
+				if c:IsA("MeshPart") then c.TextureID = "" end
+				c.CFrame = d.CFrame
+				c.Parent = folder
+				tw(c, dur, { Transparency = 1, CFrame = c.CFrame + Vector3.new(0, rise, 0) }, Enum.EasingStyle.Sine)
+				Debris:AddItem(c, dur + 0.05)
+			end
+		end
+	end
+end
+
+function FX.tint(color, dur)
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.TintColor, cc.Brightness = color, 0.08
+	cc.Parent = Lighting
+	tw(cc, dur, { TintColor = WHITE, Brightness = 0 })
+	Debris:AddItem(cc, dur + 0.05)
+end
+
+function FX.impactFrame()
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation, cc.Contrast, cc.Brightness = -1, 1, 0.2
+	cc.Parent = Lighting
+	task.delay(0.07, function()
+		cc.Saturation, cc.Contrast, cc.Brightness, cc.TintColor = 0.15, 0.15, 0.08, Color3.fromRGB(255, 225, 130)
+		tw(cc, 0.3, { Saturation = 0, Contrast = 0, Brightness = 0, TintColor = WHITE })
+		Debris:AddItem(cc, 0.35)
+	end)
+end
+
+function FX.speedLines(n)
+	for i = 1, n do
+		local a = i / n * TAU + rnd(-0.2, 0.2)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(0.5 + math.cos(a) * 0.46, 0.5 + math.sin(a) * 0.46)
+		f.Size = UDim2.fromOffset(rnd(90, 220), rnd(1, 4))
+		f.Rotation = math.deg(a)
+		f.BackgroundColor3, f.BorderSizePixel, f.BackgroundTransparency = WHITE, 0, 0.3
+		f.Parent = gui
+		tw(f, 0.25, { BackgroundTransparency = 1, Position = UDim2.fromScale(0.5 + math.cos(a) * 0.62, 0.5 + math.sin(a) * 0.62) })
+		Debris:AddItem(f, 0.27)
+	end
+end
+
+function FX.shake(mag, dur)
+	task.spawn(function()
+		local t0 = os.clock()
+		while hum and hum.Parent and os.clock() - t0 < dur do
+			local a = 1 - (os.clock() - t0) / dur
+			hum.CameraOffset = Vector3.new(rnd(-.5, .5) * mag * a, rnd(-.5, .5) * mag * a, 0)
+			RunService.RenderStepped:Wait()
+		end
+		if hum and hum.Parent then hum.CameraOffset = Vector3.zero end
+	end)
+end
+
+function FX.fov(a)
+	cam.FieldOfView = BASE_FOV + a
+	tw(cam, 0.35, { FieldOfView = BASE_FOV })
+end
+
+function FX.impact(pos, big)
+	local s = big and 1.7 or 1
+	local look = hrp.CFrame.LookVector
+	FX.sphere(pos, WHITE, 4 * s, 0.15)
+	FX.sphere(pos, GOLD, 9 * s, 0.3, Enum.Material.ForceField)
+	FX.ring(CFrame.lookAt(pos, pos + look), GOLD, 1, 9 * s, 0.35)
+	FX.ring(CFrame.lookAt(pos - look, pos) * CFrame.Angles(0.5, 0.5, 0), GREEN, 1, 7 * s, 0.3)
+	FX.ring(CFrame.lookAt(pos, pos + look) * CFrame.Angles(-0.6, -0.4, 0), WHITE, 1, 6 * s, 0.25)
+	for i = 1, (big and 8 or 3) do
+		FX.bolt(pos, pos + Vector3.new(rnd(-6, 6), rnd(-3, 6), rnd(-6, 6)) * s * 0.7, i % 2 == 0 and GOLD or WHITE, 0.18)
+	end
+	if big then
+		FX.impactFrame(); FX.speedLines(22); FX.shake(1.3, 0.25); FX.fov(11)
+		FX.pillar(pos - Vector3.new(0, 3, 0), GOLD, 3, 18, 0.35)
+		FX.text(pos + Vector3.new(0, 3, 0), "SICK!!", Color3.fromRGB(80, 220, 255), 7, 2.4, Vector3.new(0, 3, 0), 0.8)
+	end
+end
+
+---------------------------------------------------------------- ZOINKS (ses + yüz, sadece ulti ve ilk açılışta)
+local zoinksSound
+
+local function zoinks()
+	if zoinksSound then snd(zoinksSound, 1, 3) end
+	local old = gui:FindFirstChild("Zoinks")
+	if old then old:Destroy() end
+	local f = Instance.new("Frame")
+	f.Name, f.BackgroundTransparency = "Zoinks", 1
+	f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.72, 0), UDim2.fromOffset(320, 130)
+	f.Parent = gui
+	local face = Instance.new("ImageLabel")
+	face.AnchorPoint, face.Position, face.Size = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0), UDim2.fromOffset(20, 20)
+	face.BackgroundTransparency, face.Image = 1, FACE_ICON
+	face.Parent = f
+	tw(face, 0.25, { Size = UDim2.fromOffset(96, 96) }, Enum.EasingStyle.Back)
+	local txt = Instance.new("TextLabel")
+	txt.AnchorPoint, txt.Position, txt.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 94), UDim2.new(1, 0, 0, 36)
+	txt.BackgroundTransparency, txt.Text = 1, "ZOINKS!"
+	txt.Font, txt.TextSize, txt.TextColor3 = Enum.Font.FredokaOne, 36, GREEN
+	txt.Parent = f
+	stroke(txt, Color3.new(0, 0, 0), 2.5)
+	task.spawn(function()
+		local t0 = os.clock()
+		while txt.Parent and os.clock() - t0 < 0.7 do
+			txt.Rotation = rnd(-8, 8)
+			task.wait(0.04)
+		end
+		if txt.Parent then txt.Rotation = 0 end
+	end)
+	Debris:AddItem(f, 2)
+end
+
+---------------------------------------------------------------- Shaggy görünümü
+local added, removed, bodyCols, assets = {}, {}, {}, {}
+local hairAcc, faceOld, glow, glowLight
+local stripAcc, stripCloth = false, false
+
+local function loadAsset(id, prop)
+	if assets[id] == nil then
+		local res = false
+		local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. id) end)
+		if ok and objs and objs[1] then
+			res = objs[1]
+		elseif prop then
+			local ok2, model = pcall(function()
+				local d = Instance.new("HumanoidDescription")
+				d[prop] = tostring(id)
+				return Players:CreateHumanoidModelFromDescription(d, Enum.HumanoidRigType.R6)
+			end)
+			if ok2 and model then
+				local a = model:FindFirstChildWhichIsA("Accessory")
+				if a then a.Parent = nil; res = a end
+				model:Destroy()
+			end
+		end
+		assets[id] = res
+	end
+	return assets[id] and assets[id]:Clone() or nil
+end
+
+local function asClass(o, class)
+	if not o then return nil end
+	if o:IsA(class) then return o end
+	return o:FindFirstChildWhichIsA(class, true)
+end
+
+local function wear(acc)
+	local c = char
+	local handle = acc:FindFirstChild("Handle")
+	if not handle then return false end
+	for _, w in ipairs(handle:GetChildren()) do
+		if w:IsA("Weld") or w:IsA("WeldConstraint") then w:Destroy() end
+	end
+	handle.Anchored, handle.CanCollide, handle.CanTouch, handle.CanQuery, handle.Massless = false, false, false, false, true
+	local att = handle:FindFirstChildOfClass("Attachment")
+	local target, tAtt
+	if att then
+		for _, p in ipairs(c:GetChildren()) do
+			local x = p:IsA("BasePart") and p:FindFirstChild(att.Name)
+			if x and x:IsA("Attachment") then target, tAtt = p, x break end
+		end
+	end
+	local weld = Instance.new("Weld")
+	weld.Name = "AccessoryWeld"
+	if target then
+		weld.Part0, weld.Part1, weld.C0, weld.C1 = target, handle, tAtt.CFrame, att.CFrame
+	else
+		local head = c:FindFirstChild("Head")
+		if not head then return false end
+		weld.Part0, weld.Part1 = head, handle
+		weld.C0, weld.C1 = CFrame.new(0, head.Size.Y / 2, 0), acc.AttachmentPoint
+	end
+	handle.CFrame = weld.Part0.CFrame * weld.C0 * weld.C1:Inverse()
+	weld.Parent = handle
+	table.insert(added, acc)
+	acc.Parent = c
+	return true
+end
+
+local function equip(ids, prop)
+	for _, id in ipairs(ids) do
+		local acc = asClass(loadAsset(id, prop), "Accessory")
+		if acc then
+			if char and wear(acc) then return acc end
+			acc:Destroy()
+		end
+	end
+	return nil
+end
+
+local function cleanLook() -- eski eşyalar iç içe girmesin diye karakterden çıkarılır
+	if not char then return end
+	for _, x in ipairs(char:GetChildren()) do
+		local isAcc = stripAcc and x:IsA("Accessory")
+		local isCloth = stripCloth and (x:IsA("Shirt") or x:IsA("Pants") or x:IsA("ShirtGraphic") or x:IsA("CharacterMesh"))
+		if (isAcc or isCloth) and not table.find(added, x) then
+			removed[x] = char
+			x.Parent = nil
+		end
+	end
+end
+
+local function setGlow()
+	if glow then glow:Destroy(); glow = nil end
+	if glowLight then glowLight:Destroy(); glowLight = nil end
+	if not (ST.god and char and hrp) then return end
+	glow = Instance.new("Highlight")
+	glow.FillColor, glow.FillTransparency, glow.OutlineColor, glow.OutlineTransparency = GOLD, 0.88, GOLD, 0.15
+	glow.DepthMode = Enum.HighlightDepthMode.Occluded
+	glow.Parent = char
+	glowLight = Instance.new("PointLight")
+	glowLight.Color, glowLight.Range, glowLight.Brightness = GOLD, 16, 2
+	glowLight.Parent = hrp
+end
+
+local function setHair()
+	local new = equip(ST.god and HAIR_GOD or HAIR_NORMAL, "HairAccessory")
+	if new then
+		if hairAcc then hairAcc:Destroy() end
+		hairAcc = new
+	end
+	setGlow()
+end
+
+local function clearAvatar()
+	stripAcc, stripCloth = false, false
+	for _, a in ipairs(added) do pcall(function() a:Destroy() end) end
+	added, hairAcc = {}, nil
+	for inst, parent in pairs(removed) do pcall(function() inst.Parent = parent end) end
+	removed = {}
+	if faceOld then
+		pcall(function() faceOld[1].Texture, faceOld[1].Transparency = faceOld[2], faceOld[3] end)
+		faceOld = nil
+	end
+	for bc, vals in pairs(bodyCols) do
+		if bc.Parent then for k, v in pairs(vals) do bc[k] = v end end
+	end
+	bodyCols = {}
+end
+
+local function applyAvatar()
+	clearAvatar()
+	local c = char
+	local head = c and c:WaitForChild("Head", 5)
+	if not head then return end
+	local t0 = os.clock()
+	while not lp:HasAppearanceLoaded() and os.clock() - t0 < 5 do task.wait(0.2) end
+
+	hairAcc = equip(ST.god and HAIR_GOD or HAIR_NORMAL, "HairAccessory")
+	local face = equip(FACE_IDS, "FaceAccessory")
+	local decal = head:FindFirstChild("face") or head:FindFirstChildOfClass("Decal")
+	if decal then
+		faceOld = { decal, decal.Texture, decal.Transparency }
+		if face then decal.Transparency = 1 else decal.Texture = FACE_TEX end
+	end
+	local cloth = 0
+	for _, id in ipairs(CLOTH_IDS) do
+		local o = loadAsset(id)
+		local cl = asClass(o, "Shirt") or asClass(o, "Pants")
+		if cl then
+			for _, old in ipairs(c:GetChildren()) do
+				if old.ClassName == cl.ClassName and not table.find(added, old) then removed[old] = c; old.Parent = nil end
+			end
+			table.insert(added, cl)
+			cl.Parent = c
+			cloth += 1
+		end
+	end
+	stripAcc, stripCloth = (hairAcc ~= nil or face ~= nil), cloth > 0
+	cleanLook()
+	ST.cleanUntil = os.clock() + 6
+
+	local bc = c:FindFirstChildOfClass("BodyColors")
+	if bc then
+		local skin, shirt, pants = Color3.fromRGB(234, 184, 146), Color3.fromRGB(88, 140, 52), Color3.fromRGB(120, 74, 44)
+		local set = { HeadColor3 = skin, LeftArmColor3 = skin, RightArmColor3 = skin,
+			TorsoColor3 = shirt, LeftLegColor3 = pants, RightLegColor3 = pants }
+		local vals = {}
+		for k, v in pairs(set) do vals[k] = bc[k]; bc[k] = v end
+		bodyCols[bc] = vals
+	end
+	notify("Saç " .. (hairAcc and "✔" or "✖") .. "  Yüz " .. (face and "✔" or "✖ (resim)") .. "  Kıyafet " .. cloth .. "/2")
+end
+
+---------------------------------------------------------------- duruşlar ve kendi hamle animasyonlarımız
+local function A(x, y, z) return CFrame.Angles(math.rad(x or 0), math.rad(y or 0), math.rad(z or 0)) end
+
+local POSE = {
+	block = { RS = A(0, 42, 0) * A(100), LS = A(0, -42, 0) * A(100), RH = A(12, 0, 10), LH = A(-12, 0, -10), ROOT = A(-10), NECK = A(-12) },
+	crouch = { RS = A(30, 0, 10), LS = A(30, 0, -10), RH = A(40, 0, 10), LH = A(-28, 0, -10), ROOT = A(-35), NECK = A(-30) },
+	god = { RS = A(0, 0, 118), LS = A(0, 0, -118), RH = A(6, 0, 14), LH = A(-6, 0, -14), ROOT = A(12), NECK = A(22) },
+}
+local WIND = { RS = A(-50, 0, 10), LS = A(40, 0, -20), RH = A(30, 0, 8), LH = A(-25, 0, -8), ROOT = A(-30), NECK = A(-20) }
+local UPHIT = { RS = A(178, 0, 6), LS = A(-40, 0, -28), RH = A(55, 0, 5), LH = A(-15, 0, -6), ROOT = A(14), NECK = A(28) }
+local OVERHEAD = { RS = A(175, 0, 8), LS = A(175, 0, -8), RH = A(35, 0, 6), LH = A(-20, 0, -6), ROOT = A(18), NECK = A(15) }
+local SMASH = { RS = A(55, 0, 0), LS = A(55, 0, 0), RH = A(40, 0, 10), LH = A(-30, 0, -10), ROOT = A(-40), NECK = A(-20) }
+local SEQ = {
+	upper = { { 0.12, WIND }, { 0.18, UPHIT, spin = 360 }, { 0.4, UPHIT }, { 0.2, {} } },
+	slam = { { 0.18, OVERHEAD, spin = 360 }, { 0.08, SMASH }, { 0.35, SMASH }, { 0.2, {} } },
+	ult = { { 0.45, POSE.crouch }, { 0.7, POSE.god, spin = 1080 }, { 1.2, POSE.god }, { 0.35, {} } },
+}
+
+local motors, baseC0, curRot = {}, {}, {}
+local moveSeq
+
+local function collectMotors()
+	motors, baseC0, curRot, moveSeq = {}, {}, {}, nil
+	local function m(p, n)
+		local x = char:FindFirstChild(p)
+		return x and x:FindFirstChild(n)
+	end
+	motors.RS = m("Torso", "Right Shoulder") or m("RightUpperArm", "RightShoulder")
+	motors.LS = m("Torso", "Left Shoulder") or m("LeftUpperArm", "LeftShoulder")
+	motors.RH = m("Torso", "Right Hip") or m("RightUpperLeg", "RightHip")
+	motors.LH = m("Torso", "Left Hip") or m("LeftUpperLeg", "LeftHip")
+	motors.ROOT = m("HumanoidRootPart", "RootJoint") or m("LowerTorso", "Root")
+	motors.NECK = m("Torso", "Neck") or m("Head", "Neck")
+	for k, x in pairs(motors) do baseC0[k], curRot[k] = x.C0, CFrame.new() end
+end
+
+local function playSeq(name)
+	if SEQ[name] then moveSeq = { kfs = SEQ[name], i = 1, t = 0, from = table.clone(curRot) } end
+end
+
+local function landing() return os.clock() < ST.landUntil or ST.block ~= nil end
+
+local function poseName()
+	if not hrp or not hum or hum.Health <= 0 then return nil end
+	if ST.cine then return ST.cinePose end
+	if ST.block then return "block" end
+	if os.clock() < ST.landUntil then return nil end
+	if ST.fly then return hrp.AssemblyLinearVelocity.Magnitude > 30 and "fly" or "float" end
+	return "float"
+end
+
+local function poseTarget(name)
+	if not name then return {} end
+	if name ~= "float" and name ~= "fly" then return POSE[name] or {} end
+	local t = ST.t
+	local pitch = math.clamp(math.deg(math.asin(math.clamp(cam.CFrame.LookVector.Y, -1, 1))), -70, 70)
+	if name == "fly" then -- süpermen uçuşu: baktığın yöne
+		return { RS = A(178, 0, 6), LS = A(-18, 0, -14), RH = A(-8 + math.sin(t * 9) * 4, 0, 5), LH = A(-22, 0, -5),
+			ROOT = A(-75 + pitch), NECK = A(62) }
+	end
+	local mv = hrp.CFrame:VectorToObjectSpace(hum.MoveDirection)
+	local sway = -math.cos(t * 1.3) * 10
+	local bob = math.sin(t * 2.2) * 7
+	return {
+		RS = A(14 + bob, 0, 24 + sway * 0.6), LS = A(-8 + bob, 0, -28 + sway * 0.6),
+		RH = A(22 + bob * 0.5, 0, 5), LH = A(-12 - bob * 0.5, 0, -5),
+		ROOT = A(-5 + mv.Z * 24 + (ST.fly and pitch * 0.35 or 0)) * A(0, 0, sway - mv.X * 20),
+		NECK = A(-6 + pitch * 0.6, 0, -sway * 0.5),
+	}
+end
+
+local function poseStep(dt)
+	if not next(motors) then return end
+	local spin = 0
+	if moveSeq and not ST.cine then
+		local kf = moveSeq.kfs[moveSeq.i]
+		moveSeq.t += dt
+		local e = 1 - (1 - math.clamp(moveSeq.t / kf[1], 0, 1)) ^ 3
+		for key in pairs(motors) do curRot[key] = moveSeq.from[key]:Lerp(kf[2][key] or CFrame.new(), e) end
+		spin = (kf.spin or 0) * e
+		if moveSeq.t >= kf[1] then
+			moveSeq.i += 1
+			moveSeq.t = 0
+			moveSeq.from = table.clone(curRot)
+			if moveSeq.i > #moveSeq.kfs then moveSeq = nil end
+		end
+	else
+		local target = poseTarget(poseName())
+		local k = math.min(1, dt * 9)
+		for key in pairs(motors) do curRot[key] = curRot[key]:Lerp(target[key] or CFrame.new(), k) end
+	end
+	for key, m in pairs(motors) do
+		if m.Parent then
+			local rot = curRot[key]
+			if key == "ROOT" and spin ~= 0 then rot = A(0, spin, 0) * rot end
+			local c0 = baseC0[key]
+			m.C0 = CFrame.new(c0.Position) * rot * (c0 - c0.Position)
+		end
+	end
+end
+
+---------------------------------------------------------------- aura, taşlar, hayalet kollar, izler
+local aura = { flames = {}, rocks = {}, arms = {} }
+for i = 1, 18 do
+	aura.flames[i] = { p = part{ Color = i % 3 == 0 and WHITE or GOLD, Transparency = 1, Size = Vector3.new(0.3, 1, 0.3) }, phase = i / 18 }
+end
+for i = 1, 8 do
+	aura.rocks[i] = part{ Material = Enum.Material.Slate, Color = Color3.fromRGB(110, 95, 80), Transparency = 1,
+		Size = Vector3.new(rnd(0.5, 1.3), rnd(0.4, 0.9), rnd(0.5, 1.3)) }
+end
+for i = 1, 4 do
+	aura.arms[i] = part{ Color = GREEN, Transparency = 1, Size = Vector3.new(0.6, 2, 0.6) }
+end
+
+local function auraStep()
+	local t = ST.t
+	local alive = char and hrp and hum and hum.Health > 0
+	local show = alive and ST.god and not (ST.cine and ST.cinePose == "crouch")
+	for _, f in ipairs(aura.flames) do
+		if show then
+			local k = (t * 1.5 + f.phase) % 1
+			local a = f.phase * TAU * 4 + t
+			local r = 1.8 - k * 0.9
+			f.p.Size = Vector3.new(0.32 * (1 - k) + 0.04, 2 * (1 - k) + 0.3, 0.32 * (1 - k) + 0.04)
+			f.p.CFrame = CFrame.new(hrp.Position + Vector3.new(math.cos(a) * r, -2.8 + k * 6.5, math.sin(a) * r))
+			f.p.Transparency = 0.5 + k * 0.5
+		else
+			f.p.Transparency = 1
+		end
+	end
+	for i, p in ipairs(aura.rocks) do
+		if show and not ST.fly then
+			local a = t * 0.6 + i / 8 * TAU
+			local d = 5.5 + (i % 3)
+			local gy = hrp.Position.Y - 3 - math.max(0, ST.hip - ST.baseHip)
+			p.CFrame = CFrame.new(hrp.Position.X + math.cos(a) * d, gy + 1.6 + math.sin(t * 1.7 + i) * 1.1, hrp.Position.Z + math.sin(a) * d)
+				* CFrame.Angles(t * 0.5 + i, t * 0.3, i)
+			p.Transparency = 0
+		else
+			p.Transparency = 1
+		end
+	end
+	local torso = alive and (char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso"))
+	for i, p in ipairs(aura.arms) do
+		if torso and os.clock() < ST.armsUntil then
+			local s = i <= 2 and -1 or 1
+			local k = (i - 1) % 2
+			local swing = math.sin(t * 22 + i * 1.7)
+			p.CFrame = torso.CFrame * CFrame.new(s * 1.4, 0.8 - k * 0.6, 0.6)
+				* CFrame.Angles(math.rad(45 + swing * 55), 0, math.rad(s * (38 + k * 34))) * CFrame.new(0, -1.1, 0)
+			p.Transparency = 0.6
+		else
+			p.Transparency = 1
+		end
+	end
+	if show and os.clock() > ST.nextZap then -- vücutta çakan şimşekler
+		ST.nextZap = os.clock() + rnd(0.15, 0.45)
+		local a = hrp.Position + Vector3.new(rnd(-2, 2), rnd(-2.5, 2.5), rnd(-2, 2))
+		FX.bolt(a, a + Vector3.new(rnd(-2.5, 2.5), rnd(-2.5, 2.5), rnd(-2.5, 2.5)), math.random() < 0.6 and GOLD or WHITE, 0.07)
+	end
+	if show and not ST.fly and not landing() and os.clock() > ST.nextRing then -- süzülürken yer halkası
+		ST.nextRing = os.clock() + 0.8
+		FX.ring(flat(feet()), GOLD, 1, 10, 0.8)
+	end
+end
+
+local trails = {}
+local function makeTrails()
+	trails = {}
+	for _, n in ipairs({ "Right Arm", "Left Arm", "Right Leg", "Left Leg", "RightHand", "LeftHand", "RightFoot", "LeftFoot" }) do
+		local p = char:FindFirstChild(n)
+		if p then
+			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+			a0.Position, a1.Position = Vector3.new(0, -0.3, 0), Vector3.new(0, -1.2, 0)
+			a0.Parent, a1.Parent = p, p
+			local tr = Instance.new("Trail")
+			tr.Attachment0, tr.Attachment1 = a0, a1
+			tr.Color, tr.Transparency = ColorSequence.new(GOLD, GREEN), NumberSequence.new(0.2, 1)
+			tr.Lifetime, tr.LightEmission, tr.FaceCamera, tr.Enabled = 0.4, 1, true, false
+			tr.Parent = p
+			table.insert(trails, { tr, a0, a1 })
+		end
+	end
+end
+
+local function setTrails(on)
+	for _, x in ipairs(trails) do x[1].Enabled = on end
+end
+
+---------------------------------------------------------------- uçuş + süzülme
+local bv, bg, controls
+pcall(function()
+	controls = require(lp:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 5)):GetControls()
+end)
+
+local function restoreSpeed()
+	if hum and hum.WalkSpeed == 0 then hum.WalkSpeed = (ST.savedWS and ST.savedWS > 0) and ST.savedWS or 16 end
+end
+
+local function stopFly()
+	if ST.fly then restoreSpeed() end
+	ST.fly = false
+	if bv then bv:Destroy(); bv = nil end
+	if bg then bg:Destroy(); bg = nil end
+	setTrails(false)
+end
+
+local function startFly()
+	if not hrp or not hum or ST.cine then return end
+	stopFly()
+	ST.fly, ST.savedWS = true, hum.WalkSpeed
+	bv = Instance.new("BodyVelocity")
+	bv.MaxForce, bv.Velocity, bv.Parent = Vector3.one * 1e9, Vector3.new(0, 40, 0), hrp
+	bg = Instance.new("BodyGyro")
+	bg.MaxTorque, bg.P, bg.CFrame, bg.Parent = Vector3.one * 1e9, 9000, hrp.CFrame, hrp
+	local p = feet()
+	FX.ring(flat(p), WHITE, 2, 24, 0.45)
+	FX.ring(flat(p), GOLD, 1, 16, 0.35)
+	FX.pillar(p, GOLD, 4, 25, 0.4)
+	FX.rocks(p, 10, 7, 6)
+	FX.speedLines(20)
+	setTrails(true)
+end
+
+local function moveStep(dt)
+	if not hum or not hrp or hum.Health <= 0 then return end
+	if not ST.cine then
+		local target = ST.baseHip
+		if not ST.fly and not landing() and not hum.Sit then
+			target = ST.baseHip + FLOAT_H + math.sin(ST.t * 2.2) * 0.5
+		end
+		ST.hip += (target - ST.hip) * math.min(1, dt * (target < ST.hip and 22 or 5))
+		hum.HipHeight = ST.hip
+		-- sağa sola süzülme
+		if not ST.fly and not landing() and hum.MoveDirection.Magnitude < 0.1 then
+			hrp.CFrame += hrp.CFrame.RightVector * (math.cos(ST.t * 1.3) * 2 * dt)
+		end
+	end
+	if ST.fly and bv and bg then
+		local cf = cam.CFrame
+		local mv = Vector3.zero
+		if controls then
+			local ok, v = pcall(function() return controls:GetMoveVector() end)
+			if ok then mv = v end
+		end
+		if landing() then
+			restoreSpeed()
+			local high = hrp.Position.Y - groundAt(hrp.Position) > 4
+			bv.Velocity = high and Vector3.new(0, -100, 0) or Vector3.zero
+		else
+			if hum.WalkSpeed > 0 then ST.savedWS = hum.WalkSpeed; hum.WalkSpeed = 0 end -- yürüme animasyonu olmasın
+			local dir = cf.RightVector * mv.X + cf.LookVector * -mv.Z
+			local drift = mv.Magnitude < 0.1 and (cf.RightVector * math.cos(ST.t * 1.3) * 2 + Vector3.new(0, math.sin(ST.t * 2.2) * 2, 0)) or Vector3.zero
+			bv.Velocity = bv.Velocity:Lerp(dir * 95 + drift, math.min(1, dt * 7))
+			if bv.Velocity.Magnitude > 60 and os.clock() > ST.nextBoom then
+				ST.nextBoom = os.clock() + 0.28
+				local vdir = bv.Velocity.Unit
+				FX.ring(CFrame.lookAt(hrp.Position - vdir * 3, hrp.Position), WHITE, 1, 11, 0.3)
+				FX.speedLines(8)
+			end
+		end
+		local f = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		if f.Magnitude > 0.01 then bg.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + f) end
+	end
+end
+
+---------------------------------------------------------------- hamle efektleri
+local VFX = {
+	m1 = function()
+		after(0.12, function()
+			local p = front(3.5)
+			FX.sphere(p, GOLD, 3.5, 0.18)
+			FX.ring(CFrame.lookAt(p, p + hrp.CFrame.LookVector), GOLD, 0.5, 4.5, 0.22)
+			FX.bolt(handPos(), p, WHITE, 0.14)
+			FX.bolt(p, p + Vector3.new(rnd(-3, 3), rnd(-2, 3), rnd(-3, 3)), GOLD, 0.1)
+			FX.arrows(p, 2, 4)
+		end)
+	end,
+	punch = function()
+		FX.sphere(handPos(), GOLD, 4, 0.35, Enum.Material.ForceField)
+		for _ = 1, 5 do FX.bolt(handPos(), handPos() + Vector3.new(rnd(-4, 4), rnd(-2, 4), rnd(-4, 4)), GOLD, 0.1) end
+		after(0.3, function()
+			local p = front(5.5)
+			FX.impact(p, true)
+			FX.arrows(p, 12, 9)
+			FX.rocks(p, 10, 6, 6)
+			FX.cracks(p, 7)
+			for i = 1, 3 do after(i * 0.08, function() FX.ring(CFrame.lookAt(front(5 + i * 4), front(20)), GOLD, 2, 12 - i * 2, 0.35) end) end
+			FX.afterimage(GOLD, 0, 0.4)
+		end)
+	end,
+	barrage = function()
+		ST.armsUntil = os.clock() + 1.8
+		for i = 1, 14 do
+			after(0.09 * i, function()
+				local p = front(4.5) + Vector3.new(rnd(-3, 3), rnd(-1, 3), rnd(-2.5, 2.5))
+				FX.impact(p, i == 14)
+				FX.bolt(handPos(), p, i % 2 == 0 and GREEN or GOLD, 0.12)
+				FX.arrows(p, 2, 5)
+				if i % 3 == 0 then FX.afterimage(GREEN, 0, 0.3) end
+				FX.shake(i == 14 and 1.6 or 0.35, 0.1)
+			end)
+		end
+	end,
+	shove = function()
+		FX.tint(Color3.fromRGB(200, 170, 255), 0.6)
+		after(0.2, function()
+			local look, origin = hrp.CFrame.LookVector, hrp.Position
+			for i = 1, 7 do
+				after(i * 0.06, function()
+					local p = origin + look * (i * 5)
+					FX.ring(CFrame.lookAt(p, p + look), i % 2 == 0 and PURPLE or GREEN, 2, 8 + i * 2, 0.45)
+					FX.rocks(p, 4, 5, 7)
+					FX.bolt(origin, p, PURPLE, 0.22)
+					FX.sphere(p, PURPLE, 5 + i, 0.3, Enum.Material.ForceField)
+				end)
+			end
+			FX.impact(origin + look * 6, true)
+		end)
+	end,
+	upper = function()
+		after(0.22, function()
+			local p = front(4.5)
+			local base = Vector3.new(p.X, groundAt(p) + 0.2, p.Z)
+			FX.pillar(base, GOLD, 7, 45, 0.6)
+			FX.pillar(base, WHITE, 3, 55, 0.4)
+			for i = 0, 5 do after(i * 0.06, function() FX.ring(flat(base + Vector3.new(0, i * 4, 0)), i % 2 == 0 and GOLD or GREEN, 1, 13 - i * 1.4, 0.4) end) end
+			for _ = 1, 5 do FX.bolt(base + Vector3.new(rnd(-4, 4), 45, rnd(-4, 4)), base, GOLD, 0.4) end
+			FX.rocks(base, 18, 8, 14)
+			FX.cracks(base, 10)
+			FX.impact(base + Vector3.new(0, 4, 0), true)
+			FX.arrows(base + Vector3.new(0, 3, 0), 10, 11)
+		end)
+	end,
+	slam = function()
+		after(0.28, function()
+			local p = front(4)
+			local g = Vector3.new(p.X, groundAt(p) + 0.3, p.Z)
+			FX.cracks(g, 18)
+			FX.rocks(g, 24, 11, 10)
+			FX.ring(flat(g), GOLD, 2, 26, 0.6)
+			FX.ring(flat(g + Vector3.new(0, 1, 0)), WHITE, 1, 18, 0.45)
+			FX.sphere(g, GOLD, 20, 0.45, Enum.Material.ForceField)
+			FX.pillar(g, GOLD, 6, 20, 0.45)
+			FX.impact(g + Vector3.new(0, 2, 0), true)
+		end)
+	end,
+	dash = function()
+		for i = 0, 4 do after(i * 0.07, function() FX.afterimage(i % 2 == 0 and GOLD or GREEN, 0, 0.35) end) end
+		FX.arrows(hrp.Position, 6, 5)
+		FX.ring(CFrame.lookAt(hrp.Position, front(1)), WHITE, 1, 9, 0.3)
+		FX.speedLines(10)
+	end,
+	ult = function()
+		ST.armsUntil = os.clock() + 3.5
+		zoinks()
+		FX.impactFrame()
+		FX.pillar(feet(), GOLD, 10, 70, 2)
+		for i = 0, 12 do
+			after(i * 0.2, function()
+				local around = hrp.Position + Vector3.new(rnd(-16, 16), 0, rnd(-16, 16))
+				FX.bolt(around + Vector3.new(0, 55, 0), Vector3.new(around.X, groundAt(around), around.Z), i % 2 == 0 and GOLD or PURPLE, 0.5)
+				FX.ring(flat(feet()), GOLD, 2, 14 + i, 0.45)
+				FX.arrows(hrp.Position, 4, 13)
+				FX.shake(1.1, 0.2)
+			end)
+		end
+		FX.rocks(hrp.Position, 30, 16, 14)
+		FX.cracks(feet(), 20)
+		FX.tint(Color3.fromRGB(255, 220, 120), 1.4)
+	end,
+}
+
+---------------------------------------------------------------- animasyonlar
+local cache, myTracks, hiddenTracks, quiet, valid = {}, {}, {}, {}, {}
+local stamps = setmetatable({}, { __mode = "k" })
+local current
+
+local function loadTrack(id)
+	if cache[id] then return cache[id] end
+	if not animator then return nil end
+	local a = Instance.new("Animation")
+	a.AnimationId = "rbxassetid://" .. id
+	local ok, t = pcall(function() return animator:LoadAnimation(a) end)
+	if not ok then return nil end
+	t.Priority = Enum.AnimationPriority.Action4
+	cache[id], myTracks[t] = t, true
+	return t
+end
+
+local function validate() -- hangi animasyonlar gerçekten yükleniyor
+	local list = {}
+	for _, d in pairs(MOVES) do
+		for _, a in ipairs(d.anims) do list[a[1]] = loadTrack(a[1]) end
+	end
+	for _, a in ipairs(SPAWN_ANIMS) do list[a[1]] = loadTrack(a[1]) end
+	task.wait(5)
+	for id, t in pairs(list) do valid[id] = t.Length > 0 end
+end
+
+local function playAnims(anims, stop)
+	for _, a in ipairs(anims) do
+		local t = valid[a[1]] ~= false and loadTrack(a[1])
+		if t then
+			if current and current ~= t then current:Stop(0.1) end
+			current = t
+			t:Play(0.05, 10, 1)
+			t.TimePosition = a[2] or 0
+			t:AdjustSpeed(a[3] or 1)
+			local mark = {}
+			stamps[t] = mark
+			task.delay(stop or 2.2, function()
+				if stamps[t] == mark and t.IsPlaying then t:Stop(0.25) end
+			end)
+			return t
+		end
+	end
+	return nil
+end
+
+local function startBlock(track)
+	if ST.shield then ST.shield:Destroy() end
+	ST.block = track
+	hiddenTracks[track] = true
+	track:AdjustWeight(0, 0)
+	ST.shield = part{ Shape = Enum.PartType.Ball, Material = Enum.Material.ForceField, Color = GOLD,
+		Size = Vector3.one * 2, CFrame = hrp.CFrame }
+	tw(ST.shield, 0.25, { Size = Vector3.one * 9 }, Enum.EasingStyle.Back)
+	FX.ring(flat(feet()), GOLD, 2, 14, 0.4)
+end
+
+local function endBlock()
+	ST.block = nil
+	if ST.shield then ST.shield:Destroy(); ST.shield = nil end
+end
+
+local function onAnim(track)
+	if not ST.alive or myTracks[track] or not track.Animation or ST.cine then return end
+	local id = tonumber(track.Animation.AnimationId:match("%d+"))
+	if id == BLOCK_ID then pcall(startBlock, track) return end
+	local d = id and MOVES[id]
+	if not d then
+		if ST.ids and not track.Looped then notify("Anim ID: " .. tostring(id)) end
+		if not track.Looped and isAction(track.Priority) then ST.landUntil = math.max(ST.landUntil, os.clock() + 1) end
+		return
+	end
+	ST.landUntil = os.clock() + (d.fx == "m1" and 0.8 or d.fx == "dash" and 0.5 or d.fx == "ult" and 2.6 or 1.7)
+	if playAnims(d.anims, d.stop) then
+		hiddenTracks[track] = true
+		track:AdjustWeight(0, 0)
+	end
+	if d.seq then playSeq(d.seq) end
+	if d.fx ~= "m1" and d.fx ~= "dash" then ST.armsUntil = math.max(ST.armsUntil, os.clock() + 1) end
+	local ok, e = pcall(VFX[d.fx])
+	if not ok then warn("[Shaggy] " .. tostring(e)) end
+end
+
+-- süzülürken / uçarken yürüme ve düşme animasyonu oynamasın
+local function muteStep()
+	if not animator then return end
+	local name = poseName()
+	if ST.fly or name == "float" or name == "fly" then
+		for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+			if not myTracks[t] and t ~= ST.block and (t.Looped or not isAction(t.Priority)) then
+				quiet[t] = true
+				if ST.fly then t:Stop(0) else t:AdjustWeight(0.001, 0) end
+			end
+		end
+	else
+		for t in pairs(quiet) do
+			if t.IsPlaying then t:AdjustWeight(1, 0.1) end
+			quiet[t] = nil
+		end
+	end
+end
+
+---------------------------------------------------------------- DOĞUŞ SAHNESİ
+local function cinematic()
+	if ST.cine or not hrp then return end
+	ST.cine, ST.cinePose = true, "crouch"
+	stopFly()
+	local r, h = hrp, hum
+	local wantGod = ST.god
+	if wantGod then ST.god = false; setHair() end
+
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Parent = Lighting
+	tw(cc, 0.5, { TintColor = Color3.fromRGB(150, 120, 220), Saturation = -0.3, Brightness = -0.08 })
+	local start = os.clock()
+	local orbit = RunService.RenderStepped:Connect(function()
+		if not r.Parent then return end
+		local t = os.clock() - start
+		local a = t * 1.1 + 2.4
+		local dist = 17 - math.min(t, 2.5) * 1.8
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = CFrame.lookAt(r.Position + Vector3.new(math.cos(a) * dist, 1.5 + t * 0.6, math.sin(a) * dist),
+			r.Position + Vector3.new(0, 0.5, 0))
+	end)
+
+	task.spawn(function()
+		local ok, e = pcall(function()
+			h.HipHeight, ST.hip = ST.baseHip, ST.baseHip
+			task.wait(0.15)
+			r.Anchored = true
+			local g = feet()
+			FX.cracks(g, 16)
+			FX.rocks(g, 26, 13, 9)
+			FX.ring(flat(g), PURPLE, 2, 24, 0.9)
+			task.wait(0.8)
+			for i = 1, 7 do
+				local o = i == 7 and g or g + Vector3.new(rnd(-10, 10), 0, rnd(-10, 10))
+				FX.bolt(o + Vector3.new(rnd(-8, 8), 60, rnd(-8, 8)), o, i % 2 == 0 and GOLD or WHITE, 0.6)
+				FX.pillar(o, GOLD, 2, 30, 0.3)
+				FX.sphere(o, GOLD, 7, 0.3)
+				FX.shake(0.8, 0.15)
+				snd("rbxasset://sounds/impact_explosion_03.mp3", 1.7, 0.6)
+				task.wait(0.13)
+			end
+			ST.cinePose = "god"
+			playAnims(SPAWN_ANIMS, 2.6)
+			local from = r.CFrame
+			local t0 = os.clock()
+			while os.clock() - t0 < 0.9 and r.Parent do
+				local k = (os.clock() - t0) / 0.9
+				r.CFrame = from + Vector3.new(0, (1 - (1 - k) ^ 3) * 8, 0)
+				if math.random() < 0.3 then FX.bolt(r.Position, r.Position + Vector3.new(rnd(-6, 6), rnd(-5, 5), rnd(-6, 6)), GOLD, 0.15) end
+				RunService.RenderStepped:Wait()
+			end
+			task.wait(0.2)
+			if wantGod then ST.god = true; setHair() end
+			FX.impactFrame()
+			FX.speedLines(26)
+			local p = r.Position
+			FX.sphere(p, WHITE, 14, 0.3)
+			FX.sphere(p, GOLD, 40, 0.8, Enum.Material.ForceField)
+			FX.ring(flat(feet()), GOLD, 3, 45, 0.9)
+			FX.ring(flat(p), WHITE, 2, 28, 0.6)
+			FX.pillar(feet(), GOLD, 12, 80, 1)
+			FX.arrows(p, 24, 17)
+			FX.text(p + Vector3.new(0, 4, 0), "GOD EATER", GOLD, 14, 3.5, Vector3.new(0, 2, 0), 1.6)
+			FX.shake(2, 0.6)
+			ST.armsUntil = os.clock() + 2.5
+			if ST.firstRun then ST.firstRun = false; zoinks() end
+			task.wait(1.3)
+		end)
+		if not ok then warn("[Shaggy] " .. tostring(e)) end
+		if wantGod and not ST.god then ST.god = true; setHair() end
+		orbit:Disconnect()
+		cam.CameraType = Enum.CameraType.Custom
+		cam.CameraSubject = h
+		tw(cc, 0.6, { TintColor = WHITE, Saturation = 0, Brightness = 0 })
+		Debris:AddItem(cc, 0.7)
+		ST.hip = ST.baseHip + FLOAT_H
+		if h.Parent then h.HipHeight = ST.hip end
+		if r.Parent then r.Anchored = false end
+		ST.cine = false
+	end)
+end
+
+local function onDeath(c, r)
+	if ST.deadChar == c then return end
+	ST.deadChar = c
+	stopFly()
+	endBlock()
+	local p = r.Position
+	FX.afterimage(GOLD, 18, 2.4)
+	FX.impact(p, true)
+	FX.rocks(p, 18, 10, 9)
+	FX.arrows(p, 16, 12)
+	FX.pillar(p - Vector3.new(0, 3, 0), GOLD, 6, 60, 1.2)
+end
+
+---------------------------------------------------------------- oto kaçınma
+local seenAtk = setmetatable({}, { __mode = "k" })
+local lastPos = setmetatable({}, { __mode = "k" })
+
+local function enemies()
+	local list = {}
+	for _, pl in ipairs(Players:GetPlayers()) do
+		if pl ~= lp and pl.Character then table.insert(list, pl.Character) end
+	end
+	local live = workspace:FindFirstChild("Live")
+	if live then
+		for _, m in ipairs(live:GetChildren()) do
+			if m ~= char and m:IsA("Model") and not Players:GetPlayerFromCharacter(m) then table.insert(list, m) end
+		end
+	end
+	return list
+end
+
+local function safeSpot(goal, models)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { char, folder, table.unpack(models) }
+	rp.RespectCanCollide = true
+	if workspace:Raycast(hrp.Position, goal - hrp.Position, rp) then return false end
+	for _, m in ipairs(models) do
+		local r = m:FindFirstChild("HumanoidRootPart")
+		if r and (r.Position - goal).Magnitude < 8 then return false end
+	end
+	return true
+end
+
+local function dodge(fromPos, dir, models)
+	if os.clock() - ST.lastDodge < 0.45 then return end
+	local look = flatUnit(dir)
+	local right = Vector3.new(-look.Z, 0, look.X)
+	local here = hrp.Position
+	for _, g in ipairs({ fromPos - look * 13, here + right * 17, here - right * 17, fromPos + right * 16, here + Vector3.new(0, 26, 0) }) do
+		if safeSpot(g, models) then
+			ST.lastDodge = os.clock()
+			FX.afterimage(GREEN, 0, 0.45)
+			local target = Vector3.new(fromPos.X, g.Y, fromPos.Z)
+			if (target - g).Magnitude < 1 then target = g + look end
+			hrp.CFrame = CFrame.lookAt(g, target)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			FX.ring(flat(g - Vector3.new(0, 2.5, 0)), GREEN, 1, 10, 0.3)
+			return
+		end
+	end
+end
+
+local function checkDodge()
+	if not ST.dodge or ST.cine or not hrp or hum.Health <= 0 then return end
+	local models = enemies()
+	local now = os.clock()
+	for _, m in ipairs(models) do
+		local th = m:FindFirstChild("HumanoidRootPart")
+		local h = m:FindFirstChildOfClass("Humanoid")
+		local an = h and h:FindFirstChildOfClass("Animator")
+		local off = th and hrp.Position - th.Position
+		if an and off and off.Magnitude < 34 and off.Magnitude > 0.1 then
+			local d, dot = off.Magnitude, th.CFrame.LookVector:Dot(off.Unit)
+			for _, t in ipairs(an:GetPlayingAnimationTracks()) do
+				if not t.Looped and isAction(t.Priority) and t.TimePosition < 0.3 and now - (seenAtk[t] or 0) > 0.8 then
+					local id = t.Animation and tonumber(t.Animation.AnimationId:match("%d+"))
+					if (d < 17 and dot > 0) or (not M1_IDS[id or 0] and dot > 0.65) then
+						seenAtk[t] = now
+						dodge(th.Position, th.CFrame.LookVector, models)
+						return
+					end
+				end
+			end
+		end
+	end
+	-- fırlatılan şeyler (çöp kutusu vb.)
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Exclude
+	op.FilterDescendantsInstances = { char, folder, table.unpack(models) }
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(hrp.Position, 34, op)) do
+		if p.Transparency < 0.9 and p.Size.Magnitude < 22 then
+			local last = lastPos[p]
+			lastPos[p] = { p.Position, now }
+			if last and now - last[2] < 0.25 and now > last[2] then
+				local v = (p.Position - last[1]) / (now - last[2])
+				local to = hrp.Position - p.Position
+				if to.Magnitude < 30 and v.Magnitude > 30 and v.Unit:Dot(to.Unit) > 0.8 then
+					dodge(p.Position, v, models)
+					return
+				end
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- hamle isimleri + ulti barı
+local renamed, painted, ultLabels = {}, {}, {}
+
+local function setText(label, text)
+	if label and label.Text ~= text then
+		if renamed[label] == nil then renamed[label] = label.Text end
+		label.AutoLocalize = false
+		label.Text = text
+	end
+end
+
+local function isRed(c) return c.R > 0.4 and c.G < 0.35 and c.B < 0.35 end
+
+local function paint(obj, prop, value)
+	if painted[obj] == nil then painted[obj] = { prop, obj[prop] } end
+	obj[prop] = value
+end
+
+local function findUlt()
+	local pg = lp:FindFirstChildOfClass("PlayerGui")
+	if not pg then return end
+	for _, d in ipairs(pg:GetDescendants()) do
+		if d:IsA("TextLabel") or d:IsA("TextButton") then
+			local low = d.Text:lower()
+			if d:FindFirstAncestor("MagicHealth") or low:find("serious mode") or low:find("c.-dd.- mod") then
+				ultLabels[d] = true
+			end
+		end
+	end
+end
+
+local function styleUlt()
+	for l in pairs(ultLabels) do
+		if not l.Parent then
+			ultLabels[l] = nil
+		else
+			setText(l, ULT_NAME)
+			local box = l:FindFirstAncestor("MagicHealth") or l.Parent
+			if box and not box:IsA("ScreenGui") then
+				for _, d in ipairs(box:GetDescendants()) do
+					if d:IsA("UIGradient") then
+						paint(d, "Color", ColorSequence.new(GOLD))
+					elseif d:IsA("ImageLabel") and isRed(d.ImageColor3) then
+						paint(d, "ImageColor3", GOLD)
+					end
+					if d:IsA("GuiObject") and d.BackgroundTransparency < 1 and isRed(d.BackgroundColor3) then
+						paint(d, "BackgroundColor3", GOLD)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function hotbar()
+	local pg = lp:FindFirstChildOfClass("PlayerGui")
+	local hb = pg and pg:FindFirstChild("Hotbar")
+	hb = hb and hb:FindFirstChild("Backpack")
+	return hb and hb:FindFirstChild("Hotbar")
+end
+
+local function renameHotbar()
+	local hb = hotbar()
+	if not hb then return end
+	for i = 1, 4 do
+		local slot = hb:FindFirstChild(tostring(i))
+		local base = slot and slot:FindFirstChild("Base")
+		setText(base and base:FindFirstChild("ToolName"), NAMES[i])
+	end
+end
+
+---------------------------------------------------------------- UÇ ve KAÇ ability'leri + küçük butonlar
+local slots = {}
+
+local function makeSlot(num, name, fn)
+	local b = Instance.new("TextButton")
+	b.Size, b.Position = UDim2.fromOffset(58, 58), UDim2.new(0.5, 140 + #slots * 64, 1, -70)
+	b.BackgroundColor3, b.BackgroundTransparency, b.Text = Color3.new(0, 0, 0), 0.55, ""
+	b.Parent = gui
+	local function lab(text, y, h, size)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency, l.Text = 1, text
+		l.Position, l.Size = UDim2.new(0, 0, y, 0), UDim2.new(1, 0, h, 0)
+		l.Font, l.TextColor3, l.TextSize, l.TextStrokeTransparency = Enum.Font.GothamBold, WHITE, size, 0.3
+		l.Parent = b
+	end
+	lab(num, 0, 0.28, 13)
+	lab(name, 0.3, 0.6, 15)
+	local function act()
+		local on = fn()
+		b.BackgroundColor3 = on and Color3.fromRGB(200, 150, 0) or Color3.new(0, 0, 0)
+	end
+	table.insert(conns, b.Activated:Connect(act))
+	table.insert(slots, b)
+	return act
+end
+
+local toggleFly = makeSlot("5", "Uçuş", function()
+	if ST.fly then stopFly() else startFly() end
+	return ST.fly
+end)
+local toggleDodge = makeSlot("6", "Kaçınma", function()
+	ST.dodge = not ST.dodge
+	return ST.dodge
+end)
+
+local function placeSlots()
+	local hb = hotbar()
+	local s4 = hb and hb:FindFirstChild("4")
+	local base = s4 and (s4:FindFirstChild("Base") or s4)
+	if not base or not base:IsA("GuiObject") or base.AbsoluteSize.X < 10 then return end
+	local sg = base:FindFirstAncestorOfClass("ScreenGui")
+	local inset = (sg and not sg.IgnoreGuiInset) and GuiService:GetGuiInset() or Vector2.zero
+	local p, sz = base.AbsolutePosition + inset, base.AbsoluteSize
+	for i, b in ipairs(slots) do
+		b.Size = UDim2.fromOffset(sz.X, sz.Y)
+		b.Position = UDim2.fromOffset(p.X + (sz.X + 6) * i, p.Y)
+	end
+end
+
+do
+	local function small(y, text, on, fn)
+		local b = Instance.new("TextButton")
+		b.Size, b.Position = UDim2.fromOffset(52, 34), UDim2.new(0, 10, 0.28, y)
+		b.Text, b.Font, b.TextSize, b.TextColor3 = text, Enum.Font.FredokaOne, 14, WHITE
+		b.BackgroundColor3 = on and Color3.fromRGB(200, 150, 0) or Color3.fromRGB(45, 70, 30)
+		b.Parent = gui
+		corner(b, 10)
+		table.insert(conns, b.Activated:Connect(function()
+			b.BackgroundColor3 = fn() and Color3.fromRGB(200, 150, 0) or Color3.fromRGB(45, 70, 30)
+		end))
+	end
+	small(0, "GOD", true, function()
+		ST.god = not ST.god
+		FX.impactFrame()
+		if hrp then FX.ring(flat(feet()), ST.god and GOLD or GREEN, 2, 18, 0.5) end
+		task.spawn(setHair)
+		return ST.god
+	end)
+	small(40, "ID", false, function() ST.ids = not ST.ids return ST.ids end)
+end
+
+table.insert(conns, UIS.InputBegan:Connect(function(i, gp)
+	if gp then return end
+	if i.KeyCode == Enum.KeyCode.Five then toggleFly()
+	elseif i.KeyCode == Enum.KeyCode.Six then toggleDodge() end
+end))
+
+---------------------------------------------------------------- karakter + ana döngü
+local function attach(c, h, r)
+	for _, x in ipairs(charConns) do x:Disconnect() end
+	charConns = {}
+	stopFly()
+	endBlock()
+	clearAvatar()
+	char, hum, hrp, animator, current = c, h, r, nil, nil
+	ST.deadChar, ST.baseHip, ST.hip, ST.landUntil = nil, h.HipHeight, h.HipHeight, 0
+	cache, myTracks, hiddenTracks, quiet, valid = {}, {}, {}, {}, {}
+	motors, baseC0, curRot, moveSeq = {}, {}, {}, nil
+	table.insert(charConns, h.Died:Connect(function() onDeath(c, r) end))
+	table.insert(charConns, h.HealthChanged:Connect(function(v) if v <= 0 then onDeath(c, r) end end))
+	task.spawn(function()
+		local an = h:WaitForChild("Animator", 8)
+		if not (c:WaitForChild("Torso", 3) or c:WaitForChild("UpperTorso", 3)) then return end
+		if not (an and ST.alive and char == c) then return end
+		animator = an
+		collectMotors()
+		makeTrails()
+		table.insert(charConns, an.AnimationPlayed:Connect(onAnim))
+		task.spawn(validate)
+		task.wait(0.4)
+		if not (ST.alive and char == c) then return end
+		applyAvatar()
+		setGlow()
+		cinematic()
+	end)
+end
+
+local nextSlow, nextFind, nextDodge = 0, 0, 0
+table.insert(conns, RunService.Heartbeat:Connect(function(dt)
+	local c = lp.Character
+	if c and c ~= char then
+		local h, r = c:FindFirstChildOfClass("Humanoid"), c:FindFirstChild("HumanoidRootPart")
+		if h and r then attach(c, h, r) end
+	end
+	moveStep(dt)
+	for t in pairs(hiddenTracks) do
+		if t.IsPlaying then t:AdjustWeight(0, 0) else hiddenTracks[t] = nil end
+	end
+	muteStep()
+	if ST.block then
+		if not ST.block.IsPlaying then endBlock()
+		elseif ST.shield and hrp then ST.shield.CFrame = hrp.CFrame end
+	end
+	local now = os.clock()
+	if now > nextFind then
+		nextFind = now + 2
+		pcall(findUlt)
+	end
+	if now > nextSlow then
+		nextSlow = now + 0.3
+		pcall(renameHotbar)
+		pcall(styleUlt)
+		pcall(placeSlots)
+		if now < ST.cleanUntil then pcall(cleanLook) end
+	end
+	if now > nextDodge then
+		nextDodge = now + 0.04
+		checkDodge()
+	end
+end))
+
+table.insert(conns, RunService.RenderStepped:Connect(function(dt)
+	ST.t += dt
+	poseStep(dt)
+	muteStep()
+	auraStep()
+end))
+
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity, bloom.Size, bloom.Threshold = 0.5, 20, 1.2
+bloom.Parent = Lighting
+
+env.__ShaggyCleanup = function()
+	ST.alive = false
+	for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	for _, c in ipairs(charConns) do pcall(function() c:Disconnect() end) end
+	pcall(stopFly)
+	pcall(endBlock)
+	if current then pcall(function() current:Stop(0) end) end
+	for t in pairs(hiddenTracks) do pcall(function() t:AdjustWeight(1, 0) end) end
+	for t in pairs(quiet) do pcall(function() t:AdjustWeight(1, 0) end) end
+	for k, m in pairs(motors) do pcall(function() m.C0 = baseC0[k] end) end
+	for l, t in pairs(renamed) do pcall(function() l.Text = t end) end
+	for o, v in pairs(painted) do pcall(function() o[v[1]] = v[2] end) end
+	for _, x in ipairs(trails) do for _, o in ipairs(x) do pcall(function() o:Destroy() end) end end
+	pcall(function() hum.HipHeight = ST.baseHip end)
+	pcall(function() hrp.Anchored = false end)
+	pcall(clearAvatar)
+	pcall(function() if glow then glow:Destroy() end; if glowLight then glowLight:Destroy() end end)
+	pcall(function() bloom:Destroy() end)
+	pcall(function() gui:Destroy() end)
+	pcall(function() folder:Destroy() end)
+	pcall(function() cam.CameraType = Enum.CameraType.Custom; cam.FieldOfView = BASE_FOV end)
+end
+
+---------------------------------------------------------------- senin zoinks sesin (aşağısına dokunma)
+do
+	local b64 = [[
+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
+qUxBTUUzLjEwMF~47~f/zMsRcC7CZgNBITGB~87~U=
+]]
+	b64 = b64:gsub("%~(%d+)%~", function(n) return string.rep("V", tonumber(n)) end):gsub("%s", "")
+
+	local function decode(s)
+		local map = {}
+		local chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+		for i = 1, #chars do map[chars:sub(i, i)] = i - 1 end
+		local out, buf, bits = {}, 0, 0
+		for ch in s:gmatch("[A-Za-z0-9+/]") do
+			buf = buf * 64 + map[ch]
+			bits += 6
+			if bits >= 8 then
+				bits -= 8
+				table.insert(out, string.char(math.floor(buf / 2 ^ bits)))
+				buf %= 2 ^ bits
+			end
+		end
+		return table.concat(out)
+	end
+
+	task.spawn(function()
+		local ok = pcall(function()
+			if isfile and isfile("zoinks.mp3") then zoinksSound = getcustomasset("zoinks.mp3") return end
+			local data = decode(b64)
+			local a, b = 1, 0
+			for i = 1, #data do a = (a + data:byte(i)) % 65521; b = (b + a) % 65521 end
+			if a ~= 31254 or b ~= 47561 then notify("Gömülü ses eksik kopyalanmış, zoinks.mp3 dosyasını at") end
+			writefile("shaggy_zoinks.mp3", data)
+			zoinksSound = getcustomasset("shaggy_zoinks.mp3")
+		end)
+		if not ok then notify("Executor ses dosyasını açamadı") end
+	end)
+end
